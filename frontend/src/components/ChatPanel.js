@@ -47,7 +47,7 @@ function ChatPanel({ onCommand }) {
   return (
     <aside className="chat-panel">
       <div className="chat-panel__header">
-        <h2 className="chat-panel__title">Chat Control</h2>
+        <h2 className="chat-panel__title">CesiumAI</h2>
       </div>
 
       <div className="chat-panel__messages">
