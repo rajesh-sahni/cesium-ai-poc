@@ -1,0 +1,21 @@
+.header {
+  background: #4f5fc9;
+  border-bottom: 1px solid #4757bf;
+  box-shadow: none;
+}
+
+.header__inner {
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+}
+
+.header__title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 400;
+  color: #ffffff;
+  letter-spacing: 0;
+  text-shadow: none;
+}
