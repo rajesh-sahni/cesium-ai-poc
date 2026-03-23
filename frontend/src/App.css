@@ -1,3 +1,16 @@
-.app {
-  min-height: 100vh;
+.app-layout {
+  height: 100vh;
+  width: 100%;
+  display: flex;
+  overflow: hidden;
+}
+
+.app-layout__globe {
+  flex: 0 0 75%;
+  min-width: 0;
+}
+
+.app-layout__chat {
+  flex: 0 0 25%;
+  min-width: 300px;
 }

@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "sync-cesium-assets": "node scripts/copyCesiumAssets.js",
+    "prestart": "npm run sync-cesium-assets",
+    "prebuild": "npm run sync-cesium-assets",
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
@@ -10,6 +13,7 @@
   },
   "dependencies": {
     "axios": "^1.7.7",
+    "cesium": "^1.127.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-scripts": "^5.0.1"
