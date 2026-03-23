@@ -1,6 +1,7 @@
 const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "deepseek-r1:latest";
 const OLLAMA_TIMEOUT_MS = Number(process.env.OLLAMA_TIMEOUT_MS || 8000);
+const GEOCODER_TIMEOUT_MS = Number(process.env.GEOCODER_TIMEOUT_MS || 7000);
 
 const CITY_MAP = {
   jaipur: {
@@ -17,14 +18,20 @@ const CITY_MAP = {
   }
 };
 
-const extractCommandFromText = (text) => {
-  const lower = String(text || "").toLowerCase();
-  if (lower.includes("jaipur")) {
-    return { action: "flyTo", target: CITY_MAP.jaipur };
-  }
+const normalizeCity = (city) => String(city || "").trim().toLowerCase();
 
-  if (lower.includes("delhi")) {
-    return { action: "flyTo", target: CITY_MAP.delhi };
+const extractCityFromText = (text) => {
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+
+  const lower = raw.toLowerCase();
+
+  if (lower.includes("jaipur")) return "jaipur";
+  if (lower.includes("delhi")) return "delhi";
+
+  const flyToMatch = raw.match(/fly\s+to\s+([a-zA-Z\s-]+)/i);
+  if (flyToMatch?.[1]) {
+    return normalizeCity(flyToMatch[1].replace(/[^\w\s-]/g, ""));
   }
 
   return null;
@@ -35,21 +42,73 @@ const parseModelJson = (rawText) => {
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) return null;
     const parsed = JSON.parse(jsonMatch[0]);
-    return extractCommandFromText(parsed.city || parsed.target || "");
+    return normalizeCity(parsed.city || parsed.target || "");
   } catch (error) {
     return null;
   }
 };
 
+const geocodeCity = async (city) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), GEOCODER_TIMEOUT_MS);
+
+  try {
+    const query = new URLSearchParams({
+      q: city,
+      format: "json",
+      limit: "1"
+    });
+
+    const response = await fetch(`https://nominatim.openstreetmap.org/search?${query.toString()}`, {
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "cesium-ai-poc-demo/1.0"
+      },
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const results = await response.json();
+    if (!Array.isArray(results) || results.length === 0) {
+      return null;
+    }
+
+    const top = results[0];
+    return {
+      city: city
+        .split(" ")
+        .filter(Boolean)
+        .map((part) => part[0].toUpperCase() + part.slice(1))
+        .join(" "),
+      longitude: Number(top.lon),
+      latitude: Number(top.lat),
+      height: 30000
+    };
+  } catch (error) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const resolveCityTarget = async (city) => {
+  const normalized = normalizeCity(city);
+  if (!normalized) return null;
+  if (CITY_MAP[normalized]) return CITY_MAP[normalized];
+  return geocodeCity(normalized);
+};
+
 const getMapCommandFromQuery = async (query) => {
   const prompt = [
     "You are a command router for a Cesium globe.",
-    "Allowed cities: Jaipur, Delhi.",
-    'Return only JSON: {"city":"Jaipur"} or {"city":"Delhi"} or {"city":"unknown"}.',
+    'Extract city from user query and return only JSON: {"city":"<city-name>"} or {"city":"unknown"}',
     `User query: ${query}`
   ].join("\n");
 
-  const fallback = extractCommandFromText(query);
+  const fallbackCity = extractCityFromText(query);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), OLLAMA_TIMEOUT_MS);
 
@@ -71,22 +130,27 @@ const getMapCommandFromQuery = async (query) => {
 
     const data = await response.json();
     const modelOutput = data.response || "";
-    const fromModel = parseModelJson(modelOutput);
+    const modelCity = parseModelJson(modelOutput);
+    const city = modelCity && modelCity !== "unknown" ? modelCity : fallbackCity;
+    const target = await resolveCityTarget(city);
 
-    return (
-      fromModel ||
-      fallback || {
+    return target
+      ? { action: "flyTo", target }
+      : {
         action: "unsupported",
-        message: 'Only "fly to jaipur" or "fly to delhi" is supported right now.'
-      }
-    );
+        message: "Could not identify the city. Try: fly to mumbai"
+      };
   } catch (error) {
-    // For this demo, still support direct commands even if Ollama is down/slow.
-    if (fallback) {
-      return fallback;
+    // Continue with fallback city parsing if Ollama is down/slow.
+    const target = await resolveCityTarget(fallbackCity);
+    if (target) {
+      return { action: "flyTo", target };
     }
 
-    throw error;
+    return {
+      action: "unsupported",
+      message: "Could not identify the city. Try: fly to mumbai"
+    };
   } finally {
     clearTimeout(timer);
   }

@@ -22,7 +22,7 @@ function ChatPanel({ onCommand }) {
       const reply =
         command.action === "flyTo" && command.target
           ? `Flying to ${command.target.city}`
-          : command.message || 'Only "fly to jaipur" or "fly to delhi" is supported.';
+          : command.message || 'Could not identify the city. Try: "fly to mumbai"';
 
       setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
     } catch (error) {
@@ -67,7 +67,7 @@ function ChatPanel({ onCommand }) {
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder='Type "fly to jaipur"'
+          placeholder='Type "fly to mumbai"'
         />
         <button className="chat-panel__button" type="button" onClick={sendMessage} disabled={loading}>
           {loading ? "Sending..." : "Send"}
